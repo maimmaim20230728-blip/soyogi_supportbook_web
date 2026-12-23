@@ -12,23 +12,112 @@
     render: function(c, api){
       var T = api.T, S = window.SBOOK;
       var out = S.loadOut(api);
+      var who = S.loadWho(api);   // 自分で名前を付けた相手
       var b = S.loadBook(api);
+      function whoById(id){ for(var i = 0; i < who.length; i++) if(who[i].id === id) return who[i]; return null; }
+      if(S.PRESETS.indexOf(curPreset) < 0 && !whoById(curPreset)) curPreset = 'school';
+      /* いまの相手に出す節 */
+      function curSecs(){ var w = whoById(curPreset); return w ? w.secs : out[curPreset]; }
       c.appendChild(api.el('h1', 'scr-title', T('screen.give.title')));
       c.appendChild(api.el('p', 'hint', T('screen.give.intro')));
 
       /* 相手 */
       var pres = api.el('div', 'chips sb-presets');
       var presetBtns = {};
-      function paintPresets(){ for(var k in presetBtns) presetBtns[k].classList.toggle('on', k === curPreset); }
+      function paintPresets(){
+        for(var k in presetBtns){
+          presetBtns[k].classList.toggle('on', k === curPreset);
+          presetBtns[k].setAttribute('aria-pressed', k === curPreset ? 'true' : 'false');
+        }
+      }
       for(var i = 0; i < S.PRESETS.length; i++){
         (function(p){
           var ch = api.el('button', 'chip', T('screen.give.presets.' + p));
           ch.setAttribute('data-preset', p);
-          api.Tap.bind(ch, function(){ curPreset = p; paintPresets(); paintSecs(); });
+          api.Tap.bind(ch, function(){ curPreset = p; paintPresets(); paintSecs(); paintWho(); });
           presetBtns[p] = ch; pres.appendChild(ch);
         })(S.PRESETS[i]);
       }
+      who.forEach(function(w){
+        var ch = api.el('button', 'chip sb-who', w.name);
+        ch.setAttribute('data-who', w.id);
+        ch.setAttribute('dir', 'auto');
+        api.Tap.bind(ch, function(){ curPreset = w.id; paintPresets(); paintSecs(); paintWho(); });
+        presetBtns[w.id] = ch; pres.appendChild(ch);
+      });
+      if(who.length < S.WHO_MAX){
+        var addWho = api.el('button', 'chip sb-who-add', '＋ ' + T('screen.give.whoAdd'));
+        addWho.id = 'sb-who-add';
+        api.Tap.bind(addWho, function(){ whoForm(null); });
+        pres.appendChild(addWho);
+      }
       c.appendChild(pres);
+      var whoBox = api.el('div', 'sb-who-box');
+      c.appendChild(whoBox);
+      function redraw(){
+        if(typeof api.markSaved === 'function') api.markSaved();
+        api.go('give');
+      }
+      /* 名前の欄(w=null は あたらしい相手。出す節は いま えらんでいる物を写して はじめる) */
+      function whoForm(w){
+        whoBox.textContent = '';
+        var f = api.el('div', 'field');
+        var lab = api.el('label', null, T('screen.give.whoName'));
+        lab.setAttribute('for', 'sb-who-name');
+        var inp = api.el('input');
+        inp.type = 'text'; inp.id = 'sb-who-name';
+        inp.setAttribute('maxlength', '30');
+        inp.setAttribute('dir', 'auto');
+        inp.placeholder = T('screen.give.whoPh');
+        inp.value = w ? w.name : '';
+        f.appendChild(lab); f.appendChild(inp);
+        whoBox.appendChild(f);
+        var row = api.el('div', 'btn-row');
+        var ok = api.el('button', 'btn primary', T('common.save')); ok.id = 'sb-who-save'; ok.type = 'button';
+        var no = api.el('button', 'btn', T('common.cancel')); no.id = 'sb-who-cancel'; no.type = 'button';
+        api.Tap.bind(ok, function(){
+          var name = String(inp.value || '').trim();
+          if(!name){ api.toast(T('screen.give.whoNeedName')); return; }
+          var list = S.loadWho(api), id = w ? w.id : 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          if(w){ list.forEach(function(x){ if(x.id === w.id) x.name = name; }); }
+          else {
+            if(list.length >= S.WHO_MAX) return;
+            list.push({ id:id, name:name, secs:curSecs().slice() });
+          }
+          if(!S.saveWho(api, list)){ api.toast(T('common.storageFull')); return; }
+          curPreset = id;
+          api.toast(T('common.saved'));
+          redraw();
+        });
+        api.Tap.bind(no, paintWho);
+        row.appendChild(ok); row.appendChild(no);
+        whoBox.appendChild(row);
+        try{ inp.focus(); }catch(_){}
+      }
+      /* 自分で付けた相手をえらんでいるときだけ、なおす・けす */
+      function paintWho(){
+        whoBox.textContent = '';
+        if(typeof api.markSaved === 'function') api.markSaved();   // 名前の欄を閉じた=書きかけは無い(戻るボタンで たずねない)
+        var w = whoById(curPreset);
+        if(who.length >= S.WHO_MAX) whoBox.appendChild(api.el('p', 'hint', T('screen.give.whoMax')));
+        if(!w) return;
+        whoBox.appendChild(api.el('p', 'hint', T('screen.give.whoHint')));
+        var row = api.el('div', 'btn-row');
+        var ren = api.el('button', 'btn', T('screen.give.whoRename')); ren.id = 'sb-who-rename'; ren.type = 'button';
+        var del = api.el('button', 'btn', T('screen.give.whoDel')); del.id = 'sb-who-del'; del.type = 'button';
+        api.Tap.bind(ren, function(){ whoForm(w); });
+        api.Tap.bind(del, function(){
+          api.ask(T('screen.give.whoDelAsk').split('{name}').join(w.name), function(yes){
+            if(!yes) return;
+            if(!S.saveWho(api, S.loadWho(api).filter(function(x){ return x.id !== w.id; }))){ api.toast(T('common.storageFull')); return; }
+            curPreset = 'school';
+            api.toast(T('common.deleted'));
+            redraw();
+          }, false);
+        });
+        row.appendChild(ren); row.appendChild(del);
+        whoBox.appendChild(row);
+      }
 
       /* 出す節 */
       c.appendChild(api.el('h2', 'sec-h', T('screen.give.secsHead')));
@@ -36,7 +125,7 @@
       var secBtns = {};
       function paintSecs(){
         for(var k in secBtns){
-          secBtns[k].classList.toggle('on', out[curPreset].indexOf(k) >= 0);
+          secBtns[k].classList.toggle('on', curSecs().indexOf(k) >= 0);
         }
       }
       for(var j = 0; j < S.SECS.length; j++){
@@ -44,18 +133,32 @@
           var ch = api.el('button', 'chip', s.ico + ' ' + T('screen.secs.' + s.id + '.st'));
           ch.setAttribute('data-outsec', s.id);
           api.Tap.bind(ch, function(){
-            var arr = out[curPreset], at = arr.indexOf(s.id);
+            var arr = curSecs().slice(), at = arr.indexOf(s.id);
             if(at >= 0) arr.splice(at, 1); else arr.push(s.id);
             /* 節の順番は本の順に揃える */
-            out[curPreset] = S.SECS.map(function(x){ return x.id; }).filter(function(id){ return arr.indexOf(id) >= 0; });
-            if(!S.saveOut(api, out)) api.toast(T('common.storageFull'));
+            var sorted = S.SECS.map(function(x){ return x.id; }).filter(function(id){ return arr.indexOf(id) >= 0; });
+            var w = whoById(curPreset), ok;
+            if(w){ w.secs = sorted; ok = S.saveWho(api, who); }
+            else { out[curPreset] = sorted; ok = S.saveOut(api, out); }
+            if(!ok) api.toast(T('common.storageFull'));
             paintSecs();
           });
           secBtns[s.id] = ch; secWrap.appendChild(ch);
         })(S.SECS[j]);
       }
       c.appendChild(secWrap);
-      paintPresets(); paintSecs();
+      paintPresets(); paintSecs(); paintWho();
+
+      /* 見せる画面・画像に 節ごとの「書いた日」を出すか(初めは出す) */
+      var dateBtn = api.el('button', 'btn wide sb-date-toggle'); dateBtn.id = 'sb-date-toggle'; dateBtn.type = 'button';
+      function paintDate(){
+        var on = !api.getExtra('noSecDate', false);
+        dateBtn.textContent = T('screen.give.dateToggle').split('{v}').join(T(on ? 'set.on' : 'set.off'));
+        dateBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      api.Tap.bind(dateBtn, function(){ api.setExtra('noSecDate', !api.getExtra('noSecDate', false)); paintDate(); });
+      paintDate();
+      c.appendChild(dateBtn);
 
       c.appendChild(api.el('p', 'note sb-caution', T('screen.give.caution')));
 
@@ -84,12 +187,14 @@
         var ov = barOv('sb-review', 'review');
         ov.appendChild(api.el('div', 'show-head', T('screen.give.rvTitle')));
         ov.appendChild(api.el('p', 'hint sb-rv-hint', T('screen.give.rvHint')));
-        var ids = out[curPreset];
+        var ids = curSecs();
         for(var i = 0; i < ids.length; i++){
           var s = S.secById(ids[i]);
           if(!s || S.countSec(b, s.id) === 0) continue;
           var box = api.el('div', 'show-block sb-rv-block');
           box.appendChild(api.el('h2', 'show-sec', T('screen.secs.' + s.id + '.st')));
+          var wd = S.writtenText(api, b, s.id);
+          if(wd){ var we = api.el('div', 'sb-sec-date', wd); we.setAttribute('dir', 'auto'); box.appendChild(we); }
           for(var j = 0; j < s.qs.length; j++){
             var v = S.getVal(b, s.id, s.qs[j]).trim();
             if(!v) continue;
@@ -133,7 +238,7 @@
       function hasAny(){ return S.countAll(b).n > 0; }
       /* 選んだ節に書いた欄が1つも無いときは開かず案内(空の見せる画面を出さない) */
       function hasInSecs(){
-        var ids = out[curPreset];
+        var ids = curSecs();
         for(var i = 0; i < ids.length; i++) if(S.countSec(b, ids[i]) > 0) return true;
         return false;
       }
@@ -146,7 +251,7 @@
       show.appendChild(api.el('span', 'ico', '👀')); show.appendChild(api.el('span', 'lbl', T('screen.give.show')));
       api.Tap.bind(show, function(){
         if(!canShow()) return;
-        openReview('rvGo', function(){ S.openOv(S.buildShow(api, out[curPreset])); });
+        openReview('rvGo', function(){ S.openOv(S.buildShow(api, curSecs())); });
       });
       c.appendChild(show);
 
@@ -156,7 +261,7 @@
         api.Tap.bind(pr, function(){
           if(!canShow()) return;
           openReview('rvGoPrint', function(){
-            S.openOv(S.buildShow(api, out[curPreset]));
+            S.openOv(S.buildShow(api, curSecs()));
             api.toast(T('screen.give.printHint'));
             setTimeout(function(){ try{ if(typeof window.print === 'function') window.print(); }catch(_){} }, 350);
           });

@@ -11,6 +11,23 @@
       c.appendChild(api.el('p', 'hint', T('screen.three.intro')));
       /* 書くたびに同期で保存(3行なので軽い) */
       var warned = false;
+      var inputs = [], clearBtn = null, undoRow = null;
+      function filled(){ return t.lines.some(function(x){ return x.trim(); }); }
+      /* からにした前の中身(無ければ null) */
+      function prevThree(){
+        var p = api.load(S.KEY_THREE_PREV, null);
+        return (p && Array.isArray(p.lines) && p.lines.join('').trim()) ? p : null;
+      }
+      function paintClear(){
+        if(!clearBtn) return;
+        clearBtn.classList.toggle('hidden', !filled());
+        undoRow.classList.toggle('hidden', filled() || !prevThree());
+      }
+      function typed(){
+        /* 新しく書きはじめたら「元に もどす」は終わり(書いた字を上書きしない) */
+        if(filled()) api.remove(S.KEY_THREE_PREV);
+        persist(); paintClear();
+      }
       function persist(){
         if(!S.saveThree(api, t)){ if(!warned){ api.toast(T('common.storageFull')); warned = true; } }
         else warned = false;
@@ -27,8 +44,9 @@
           inp.setAttribute('dir', 'auto');   // 書いた文字の向きに合わせる(ar 画面でも日本語は左から)
           inp.placeholder = T('screen.three.p' + (n + 1));
           inp.value = t.lines[n];
-          inp.addEventListener('input', function(){ t.lines[n] = inp.value; persist(); });
-          inp.addEventListener('change', function(){ t.lines[n] = inp.value; persist(); });
+          inp.addEventListener('input', function(){ t.lines[n] = inp.value; typed(); });
+          inp.addEventListener('change', function(){ t.lines[n] = inp.value; typed(); });
+          inputs.push(inp);
           f.appendChild(lab); f.appendChild(inp);
           c.appendChild(f);
         })(i);
@@ -67,6 +85,37 @@
         S.openOv(ov);
       });
       c.appendChild(show);
+
+      clearBtn = api.el('button', 'btn wide sb-three-clear', T('screen.three.clear')); clearBtn.id = 'sb-three-clear'; clearBtn.type = 'button';
+      api.Tap.bind(clearBtn, function(){
+        if(!filled()) return;
+        /* 先に控えを残せたときだけ消す */
+        var old = S.loadThree(api);
+        if(!api.save(S.KEY_THREE_PREV, { v:1, lines:t.lines.slice(), updated:old.updated })){ api.toast(T('common.storageFull')); return; }
+        var before = t.lines.slice();
+        t.lines = ['', '', ''];
+        if(!S.saveThree(api, t)){ t.lines = before; api.toast(T('common.storageFull')); return; }
+        for(var i = 0; i < 3; i++) inputs[i].value = '';
+        paintClear();
+      });
+      c.appendChild(clearBtn);
+      undoRow = api.el('div', 'note sb-three-undo');
+      undoRow.setAttribute('role', 'status');
+      undoRow.appendChild(api.el('p', 'sb-three-cleared', T('screen.three.cleared')));
+      var undo = api.el('button', 'btn wide', T('screen.three.undo')); undo.id = 'sb-three-undo'; undo.type = 'button';
+      api.Tap.bind(undo, function(){
+        var p = prevThree();
+        if(!p || filled()) return;
+        var lines = [String(p.lines[0] || ''), String(p.lines[1] || ''), String(p.lines[2] || '')];
+        if(!api.save(S.KEY_THREE, { v:1, lines:lines, updated:(typeof p.updated === 'number' && p.updated) ? p.updated : Date.now() })){ api.toast(T('common.storageFull')); return; }
+        t = S.loadThree(api);
+        for(var i = 0; i < 3; i++) inputs[i].value = t.lines[i];
+        api.remove(S.KEY_THREE_PREV);
+        paintClear();
+      });
+      undoRow.appendChild(undo);
+      c.appendChild(undoRow);
+      paintClear();
     }
   });
 })();

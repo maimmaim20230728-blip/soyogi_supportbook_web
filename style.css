@@ -254,6 +254,15 @@ body[data-theme="dark"] .ov-close, body[data-theme="dark"] .three-num{ color:#10
 .sb-presets .chip, .sb-outsecs .chip{ flex:1 1 auto; }
 .sb-presets{ margin:6px 0 4px; }
 .sb-caution{ margin-top:14px; }
+.sb-presets .sb-who{ max-width:100%; overflow-wrap:anywhere; }
+.sb-presets .sb-who-add{ border-style:dashed; }
+.sb-who-box .btn-row{ margin:8px 0 0; }
+.sb-who-box .btn-row .btn{ flex:1 1 9em; min-width:0; overflow-wrap:anywhere; }
+.sb-date-toggle{ margin-top:12px; }
+.sb-sec-date{ font-size:.85em; color:var(--sub); margin:0 0 4px; }
+.sb-three-clear{ margin-top:12px; }
+.sb-three-undo{ margin-top:12px; }
+.sb-three-cleared{ margin:0 0 8px; }
 /* よみかえす・プレビュー: 下に2つのボタンを固定(もどる/すすむ) */
 .sb-ovbar{
   position:fixed; z-index:301; display:flex; gap:10px;
@@ -307,7 +316,7 @@ header#hd, .big-btn.primary, .btn.primary, .chip.on, .ov-close, .three-num{ back
   .ov{ position:static; inset:auto; overflow:visible; padding:0; background:#fff; color:#000; }
   .show-head, .show-value, .show-first, .three-big{ background:#fff; color:#000; border-color:#000; }
   .show-sec{ border-left-color:#000; }
-  .show-label, .hint, .show-para{ color:#000; }
+  .show-label, .hint, .show-para, .sb-sec-date{ color:#000; }
 }
 
 /* はじめての つかいかた(app.js openGuide・2026-09-30)。🔴この節はファイルの最後に置く(patch_guide.js がここから最後までを写す)。

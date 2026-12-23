@@ -30,6 +30,8 @@
     family:  ['first','comm','panic']
   };
   var KEY_BOOK = 'book.v1', KEY_OUT = 'out.v1', KEY_THREE = 'three.v1';
+  var KEY_THREE_PREV = 'three.prev.v1';   // 「3行を からにする」の前の中身(元に もどす用。新しく書いたら消す)
+  var KEY_WHO = 'who.v1', WHO_MAX = 10;   // 自分で名前を付けた相手 [{ id, name, secs:[節id] }](相手4つの out.v1 とは別)
 
   function secById(id){ for(var i = 0; i < SECS.length; i++) if(SECS[i].id === id) return SECS[i]; return null; }
 
@@ -41,7 +43,26 @@
   }
   function saveBook(api, b){ b.updated = Date.now(); return api.save(KEY_BOOK, b); }
   function getVal(b, sec, q){ var s = b.sec[sec]; return (s && typeof s[q] === 'string') ? s[q] : ''; }
-  function setVal(b, sec, q, v){ if(!b.sec[sec]) b.sec[sec] = {}; b.sec[sec][q] = String(v || ''); }
+  /* 中身が変わった節だけ、書いた日(b.at[節id])を新しくする。前からの中身には日付が無い(分からないので出さない) */
+  function setVal(b, sec, q, v){
+    var nv = String(v || '');
+    if(getVal(b, sec, q) !== nv){
+      if(!b.at || typeof b.at !== 'object' || Array.isArray(b.at)) b.at = {};
+      b.at[sec] = Date.now();
+    }
+    if(!b.sec[sec]) b.sec[sec] = {};
+    b.sec[sec][q] = nv;
+  }
+  function secDate(b, sec){
+    var t = (b.at && typeof b.at === 'object') ? b.at[sec] : 0;
+    return (typeof t === 'number' && t > 0 && !isNaN(new Date(t).getTime())) ? t : 0;   // 壊れた値は出さない(Invalid Date にしない)
+  }
+  /* 見せる画面・画像に出す「書いた日: ○」。日付が無い節・「出さない」設定のときは '' */
+  function writtenText(api, b, sec){
+    var t = secDate(b, sec);
+    if(!t || api.getExtra('noSecDate', false)) return '';
+    return api.T('screen.show.written').split('{date}').join(fmtDate(api.lang, t));
+  }
   function countSec(b, sec){
     var s = secById(sec), n = 0;
     if(!s) return 0;
@@ -66,6 +87,16 @@
     return out;
   }
   function saveOut(api, out){ return api.save(KEY_OUT, out); }
+
+  /* ---- 自分で名前を付けた相手 ---- */
+  function loadWho(api){
+    var v = api.load(KEY_WHO, []);
+    if(!Array.isArray(v)) return [];
+    return v.filter(function(w){ return w && typeof w.id === 'string' && w.id && typeof w.name === 'string' && w.name.trim(); }).map(function(w){
+      return { id:w.id, name:w.name, secs:(Array.isArray(w.secs) ? w.secs : []).filter(function(id){ return !!secById(id); }) };
+    });
+  }
+  function saveWho(api, list){ return api.save(KEY_WHO, list); }
 
   /* ---- きょうの3つ ---- */
   function loadThree(api){
@@ -142,6 +173,8 @@
       if(!s || countSec(b, s.id) === 0) continue;
       var box = el('div', s.big ? 'show-first' : 'show-block');
       box.appendChild(el('h2', 'show-sec', T('screen.secs.' + s.id + '.st')));
+      var wd = writtenText(api, b, s.id);
+      if(wd){ var we = el('div', 'sb-sec-date', wd); we.setAttribute('dir', 'auto'); box.appendChild(we); }
       for(var j = 0; j < s.qs.length; j++){
         var v = getVal(b, s.id, s.qs[j]).trim();
         if(!v) continue;
@@ -231,6 +264,8 @@
     var titleLines = wrapText(ctx, name ? withName(T('screen.show.title'), name) : T('screen.show.titleNoName'), W - M * 2);
     ctx.font = '30px ' + font;
     var leadLines = wrapText(ctx, T('app.tagline'), W - M * 2);
+    var wd = writtenText(api, b, 'first');
+    if(wd) leadLines = leadLines.concat(wrapText(ctx, wd, W - M * 2));
     /* 下の免責と「そよぎのアプリで作成」は両方とも折り返す(英語で長くなっても右に切れない) */
     ctx.font = '26px ' + font;
     var foot = wrapText(ctx, T('screen.show.footer'), W - M * 2);
@@ -326,6 +361,8 @@
     loadOut: loadOut, saveOut: saveOut,
     loadThree: loadThree, saveThree: saveThree,
     importMoshimo: importMoshimo,
+    KEY_THREE: KEY_THREE, KEY_THREE_PREV: KEY_THREE_PREV, WHO_MAX: WHO_MAX,
+    loadWho: loadWho, saveWho: saveWho, secDate: secDate, writtenText: writtenText,
     buildShow: buildShow, openOv: openOv, closeOv: closeOv,
     drawFirstPng: drawFirstPng, renderFirstPng: renderFirstPng, saveFirstPng: saveFirstPng,
     fmtDate: fmtDate, sameDay: sameDay,
