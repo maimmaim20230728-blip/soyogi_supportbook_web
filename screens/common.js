@@ -176,9 +176,10 @@
   function wrapText(ctx, text, maxW){
     var lines = [], paras = String(text || '').split('\n');
     function pushChars(line, word){
-      for(var i = 0; i < word.length; i++){
-        var t = line + word[i];
-        if(ctx.measureText(t).width > maxW && line){ lines.push(line); line = word[i]; }
+      var cs = Array.from ? Array.from(word) : word.split('');   // 絵文字を半分に割らない
+      for(var i = 0; i < cs.length; i++){
+        var t = line + cs[i];
+        if(ctx.measureText(t).width > maxW && line){ lines.push(line); line = cs[i]; }
         else line = t;
       }
       return line;
